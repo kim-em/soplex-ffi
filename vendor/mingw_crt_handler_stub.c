@@ -43,3 +43,37 @@ long _gnu_exception_handler(void *info) {
     (void)info;
     return 0L; /* EXCEPTION_CONTINUE_SEARCH */
 }
+
+/*
+ * Lean v4.33.x additions. The v4.33 `crt2.o` additionally references the
+ * mingw-w64 TLS-support "force" symbols and the SEH error handler, which
+ * current MSYS2 `libmingw32.a`/`libmingwex.a` no longer export:
+ *
+ *   ld.lld: error: undefined symbol: __mingw_SEH_error_handler
+ *   ld.lld: error: undefined symbol: __mingw_initltsdrot_force
+ *   ld.lld: error: undefined symbol: __mingw_initltsdyn_force
+ *   ld.lld: error: undefined symbol: __mingw_initltssuo_force
+ *
+ * The three `__mingw_initlts*_force` symbols exist only so that referencing
+ * them pulls the corresponding TLS-init objects into the link; their value is
+ * never read, so defining them as zeroed ints is enough to resolve `crt2.o`.
+ *
+ * `__mingw_SEH_error_handler` is an `EXCEPTION_DISPOSITION`-returning SEH
+ * handler. Returning `ExceptionContinueSearch` (== 1) is the pass-through
+ * behaviour: the exception is left for the next handler in the chain, and
+ * ultimately the OS default handler, exactly as with `_gnu_exception_handler`
+ * above.
+ */
+
+int __mingw_initltsdrot_force = 0;
+int __mingw_initltsdyn_force = 0;
+int __mingw_initltssuo_force = 0;
+
+int __mingw_SEH_error_handler(void *exception_record, void *establisher_frame,
+                              void *context_record, void *dispatcher_context) {
+    (void)exception_record;
+    (void)establisher_frame;
+    (void)context_record;
+    (void)dispatcher_context;
+    return 1; /* ExceptionContinueSearch */
+}
